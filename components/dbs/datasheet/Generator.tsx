@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import DbsShell from "@/components/dbs/Shell";
 import BrandForm from "@/components/dbs/suppliers/BrandForm";
 import CheckField from "@/components/dbs/datasheet/CheckField";
@@ -13,6 +14,8 @@ import {
 } from "@/lib/datasheet";
 import { clearDraft, loadDraft, loadFooter, pictureFromUrl, runImport, saveDraft, type ImportInput } from "@/lib/datasheet-client";
 import { contactFor, loadDirectory, matchBrand, supplierLines, type Directory } from "@/lib/dbs-suppliers";
+import { loadRecord, saveToLibrary } from "@/lib/datasheet-library";
+import { useProfile } from "@/lib/profile";
 
 // The DBS datasheet generator: import, check, edit, preview and download as .docx. Page: app/datasheet/page.tsx.
 
@@ -73,6 +76,8 @@ export default function Generator({ email }: { email?: string }) {
   const [dirError, setDirError] = useState(false);
   const [addingBrand, setAddingBrand] = useState(false);
   const [extrasOpen, setExtrasOpen] = useState(false); // "Other specifications" starts collapsed
+  const [libNote, setLibNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const { display_name } = useProfile();
 
   // Restore this browser's draft (and the last document reference) once.
   useEffect(() => {
@@ -80,6 +85,22 @@ export default function Generator({ email }: { email?: string }) {
     const footer = loadFooter();
     setSheet((s) => draft ?? (footer ? { ...s, ...footer } : s));
     setLoaded(true);
+
+    // /datasheet?from=<id>: start a new datasheet based on a library record (Type cleared, this
+    // person's project reference and copyright line kept). The library page confirms first.
+    const from = Number(new URLSearchParams(window.location.search).get("from"));
+    if (from > 0) {
+      const project = draft ?? { ...blankSheet(), ...(footer ?? {}) };
+      setLibNote({ ok: true, text: "Loading the datasheet from the library…" });
+      loadRecord(from, { asNewStart: { docRef: project.docRef, copyright: project.copyright }, inline: true }).then(
+        ({ row, sheet: started }) => {
+          setSheet(started);
+          setLibNote({ ok: true, text: `Started from the library: ${[row.type, row.title].filter(Boolean).join(" - ")}${row.code ? ` (${row.code})` : ""}. Give it a Type.` });
+        },
+        (e) => setLibNote({ ok: false, text: e instanceof Error ? e.message : "Couldn't load that datasheet from the library." })
+      );
+      window.history.replaceState(null, "", window.location.pathname);
+    }
   }, []);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -195,6 +216,14 @@ export default function Generator({ email }: { email?: string }) {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      // Keep it in the library: once per unique version (same content again just counts as used again).
+      setLibNote({ ok: true, text: "Saving to the library…" });
+      try {
+        const saved = await saveToLibrary(sheet, display_name.trim() || email || "");
+        setLibNote({ ok: true, text: saved.created ? "Saved to the library." : "Already in the library: marked as used again." });
+      } catch (e) {
+        setLibNote({ ok: false, text: `Downloaded, but not saved to the library: ${e instanceof Error ? e.message : "unknown error"}` });
+      }
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : "Couldn't make the Word file.");
     } finally {
@@ -231,6 +260,8 @@ export default function Generator({ email }: { email?: string }) {
         {toCheck > 0 && <span className="ds-project-check">{toCheck} to check</span>}
       </div>
       {saveError && <p className="error">{saveError}</p>}
+      {libNote && <p className={libNote.ok ? "ds-project-note" : "ds-project-note bad"}>{libNote.text}</p>}
+      <Link href="/library" className="ds-project-link">Open the datasheet library →</Link>
     </div>
   );
 

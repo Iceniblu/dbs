@@ -11,6 +11,7 @@ import { supabase } from "@/lib/supabase";
 const TOOLS: { slug: string; name: string; description: string; icon: string }[] = [
   { slug: "datasheet", name: "Datasheet generator", description: "Product page, PDF or specs in, DBS schedule datasheet (.docx) out.", icon: "📄" },
   { slug: "suppliers", name: "Suppliers", description: "Brands, the suppliers who sell them, and their contacts.", icon: "📇" },
+  { slug: "library", name: "Datasheet library", description: "Every datasheet downloaded, once per version. Start a new one based on any of them.", icon: "📚" },
 ];
 
 export default function Home() {

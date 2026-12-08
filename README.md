@@ -11,6 +11,7 @@ Environment variables and domains belong there. The older Vercel project named `
 | `/` | Tool cards |
 | `/datasheet` | Product page, PDF or specs → DBS schedule datasheet (.docx). See `docs/dbs-datasheet.md` |
 | `/suppliers` | Brands, suppliers and their contacts |
+| `/library` | Datasheet library: every downloaded datasheet, once per version; start a new one from any of them |
 | `/join` | New people sign up with the week's join code. See `docs/join-codes.md` |
 | `/admin` | Simon only: the join code, and who has DBS access |
 | `/profile` | Your name and password |

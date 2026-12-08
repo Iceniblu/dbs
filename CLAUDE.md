@@ -21,6 +21,8 @@ don't add household features here, and don't reach into other repos or Supabase/
 
 ## Current state (Nov 2026)
 - Datasheet generator: import from URL/PDF/text with Claude, check fields, preview, download .docx. Supplier row from the supplier database.
+- Datasheet library (`/library`): each download is saved once per unique printed content (`dbs_datasheets`,
+  migration 0004; pictures in the private storage bucket `dbs-datasheets`, named by hash). Logic in `lib/datasheet-library.ts`.
 - Suppliers: brands ↔ suppliers; contacts on both; main contact per brand/supplier (Edit view); each person's
   preferred contact. Datasheets only use supplier contacts. Logic in `lib/dbs-suppliers.ts`.
 - Sign-in: email + password or email link; self sign-up with the weekly join code; access ticked per person on /admin.
