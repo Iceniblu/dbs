@@ -19,10 +19,11 @@ don't add household features here, and don't reach into other repos or Supabase/
 - Put keys, tokens or passwords in code, commits, chat or messages to other sessions. Simon adds them in Vercel / GitHub secrets.
 - Commit real supplier contact details (phones, emails) as seed data. They live only in the database.
 
-## Current state (Nov 2026)
+## Current state (Dec 2026)
 - Datasheet generator: import from URL/PDF/text with Claude, check fields, preview, download .docx. Supplier row from the supplier database.
 - Datasheet library (`/library`): each download is saved once per unique printed content (`dbs_datasheets`,
   migration 0004; pictures in the private storage bucket `dbs-datasheets`, named by hash). Logic in `lib/datasheet-library.ts`.
+  Completed schedules (PDF as issued, plus the .docx to assist) can be bulk-imported on `/library` (`lib/schedule-import.ts`, read in the browser).
 - Suppliers: brands ↔ suppliers; contacts on both; main contact per brand/supplier (Edit view); each person's
   preferred contact. Datasheets only use supplier contacts. Logic in `lib/dbs-suppliers.ts`.
 - Sign-in: email + password or email link; self sign-up with the weekly join code; access ticked per person on /admin.

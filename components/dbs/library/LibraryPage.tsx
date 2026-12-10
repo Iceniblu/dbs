@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import DbsShell from "@/components/dbs/Shell";
 import Preview from "@/components/dbs/datasheet/Preview";
+import ScheduleImport from "@/components/dbs/library/ScheduleImport";
 import { fileName, type Sheet } from "@/lib/datasheet";
 import { deleteRecord, listLibrary, loadRecord, pictureLinks, type LibraryRow } from "@/lib/datasheet-library";
+import { useProfile } from "@/lib/profile";
 
 // The datasheet library: every datasheet downloaded from the generator, once per unique version.
 // Browse, preview, start a new datasheet based on one, download it again, or delete it.
@@ -24,6 +26,9 @@ export default function LibraryPage({ email }: { email?: string }) {
   const [opening, setOpening] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false); // "Import a schedule" panel in place of the list
+  const [importPreview, setImportPreview] = useState<{ title: string; sheet: Sheet } | null>(null);
+  const { display_name } = useProfile();
 
   const reload = useCallback(async () => {
     try {
@@ -104,12 +109,24 @@ export default function LibraryPage({ email }: { email?: string }) {
   }
 
   return (
-    <DbsShell title="Datasheet library" subtitle="Every datasheet downloaded from the generator, once per version. Reuse one as the start of a new datasheet." email={email} back={{ href: "/", label: "All tools" }}>
+    <DbsShell title="Datasheet library" subtitle="Every datasheet downloaded from the generator or imported from a schedule, once per version. Reuse one as the start of a new datasheet." email={email} back={{ href: "/", label: "All tools" }}>
       {error && <p className="error">{error}</p>}
       {!rows && !error && <p className="dbs-muted">Loading…</p>}
       {rows && (
         <div className="lib-layout">
           <div className="lib-list">
+            {importing ? (
+              <ScheduleImport
+                savedBy={display_name.trim() || email || ""}
+                onPreview={setImportPreview}
+                onClose={(changed) => {
+                  setImporting(false);
+                  setImportPreview(null);
+                  if (changed) void reload();
+                }}
+              />
+            ) : (
+            <>
             <div className="lib-filters">
               <input type="search" placeholder="Search type, designation, brand, code, specs, project…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
               <select value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Brand">
@@ -121,11 +138,12 @@ export default function LibraryPage({ email }: { email?: string }) {
                 {projects.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
               <span className="dbs-muted">{shown.length} of {rows.length}</span>
+              <button type="button" className="ghost ds-small lib-import" onClick={() => { setOpen(null); setImporting(true); }}>Import a schedule…</button>
             </div>
             {rows.length === 0 ? (
               <div className="dbs-empty">
                 <p>The library is empty.</p>
-                <p className="dbs-muted">Datasheets are added here when you download them from the generator.</p>
+                <p className="dbs-muted">Datasheets are added here when you download them from the generator, or import a completed schedule (PDF and/or Word).</p>
               </div>
             ) : (
               <table className="dbs-table lib-table">
@@ -154,10 +172,21 @@ export default function LibraryPage({ email }: { email?: string }) {
                 </tbody>
               </table>
             )}
+            </>
+            )}
           </div>
 
           <aside className="lib-detail">
-            {open ? (
+            {importing ? (
+              importPreview ? (
+                <>
+                  <span className="ds-label">Preview: {importPreview.title}</span>
+                  <div className="ds-preview"><Preview sheet={importPreview.sheet} /></div>
+                </>
+              ) : (
+                <div className="dbs-empty"><p>Click a datasheet in the list to preview it.</p></div>
+              )
+            ) : open ? (
               <>
                 <div className="ds-panel">
                   <h2 className="dbs-h">{[open.row.type, open.row.title].filter(Boolean).join(" - ") || "Untitled"}</h2>
@@ -167,6 +196,7 @@ export default function LibraryPage({ email }: { email?: string }) {
                     Saved {when(open.row.created_at)}{open.row.created_by_name ? ` by ${open.row.created_by_name}` : ""}
                     {open.row.uses > 1 ? ` · used ${open.row.uses} times, last ${when(open.row.last_used_at)}` : ""}
                     {open.row.doc_ref ? <><br />Last project: {open.row.doc_ref}</> : null}
+                    {open.row.source ? <><br />{open.row.source}</> : null}
                   </p>
                   <div className="lib-actions">
                     <button type="button" onClick={() => startFrom(open.row)}>Start a new datasheet based on this</button>
