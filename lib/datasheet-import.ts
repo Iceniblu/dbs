@@ -383,7 +383,18 @@ export async function extract(content: Block[], hints: string, images: { url: st
   if (!res.ok) {
     if (res.status === 429) throw new ImportError("The import service is busy. Try again in a moment.", 429);
     if (res.status === 413) throw new ImportError("That's too large to read in one go. Try a smaller file or paste the key text.", 413);
-    throw new ImportError("The import service didn't accept that request.", 502);
+    // Pass on the API's own reason (e.g. "credit balance is too low", "invalid x-api-key"), so it can be fixed.
+    const why = await res.text().then((t) => {
+      try {
+        const j = JSON.parse(t) as { error?: { type?: string; message?: string } };
+        return [j.error?.type, j.error?.message].filter(Boolean).join(": ");
+      } catch {
+        return t;
+      }
+    }).catch(() => "");
+    const reason = why.replace(/\s+/g, " ").trim().slice(0, 300);
+    console.error(`DBS import: Claude API ${res.status} ${reason}`);
+    throw new ImportError(`The import service didn't accept that request (${res.status}${reason ? `: ${reason}` : ""}).`, 502);
   }
   const data = (await res.json()) as { stop_reason?: string; content?: { type: string; text?: string }[] };
   if (data.stop_reason === "refusal") throw new ImportError("The import service declined to read that material.", 422);
