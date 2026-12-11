@@ -6,13 +6,27 @@ import DbsShell from "@/components/dbs/Shell";
 import Preview from "@/components/dbs/datasheet/Preview";
 import ScheduleImport from "@/components/dbs/library/ScheduleImport";
 import { fileName, type Sheet } from "@/lib/datasheet";
-import { deleteRecord, listLibrary, loadRecord, pictureLinks, type LibraryRow } from "@/lib/datasheet-library";
+import { deleteRecord, listLibrary, loadRecord, pictureLinks, setVerified, type LibraryRow } from "@/lib/datasheet-library";
 import { useProfile } from "@/lib/profile";
 
 // The datasheet library: every datasheet downloaded from the generator, once per unique version.
 // Browse, preview, start a new datasheet based on one, download it again, or delete it.
 // Page: app/library/page.tsx.
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+const DAY = 86_400_000;
+
+// Sort orders for the list. Type isn't shown in the library (it's entered each time an entry is reused).
+const SORTS = {
+  added_new: { label: "Date added: newest first", cmp: (a: LibraryRow, b: LibraryRow) => b.created_at.localeCompare(a.created_at) },
+  added_old: { label: "Date added: oldest first", cmp: (a: LibraryRow, b: LibraryRow) => a.created_at.localeCompare(b.created_at) },
+  used: { label: "Last used", cmp: (a: LibraryRow, b: LibraryRow) => b.last_used_at.localeCompare(a.last_used_at) },
+  user: { label: "Added by (A–Z)", cmp: (a: LibraryRow, b: LibraryRow) => (a.created_by_name || "~").localeCompare(b.created_by_name || "~") || b.created_at.localeCompare(a.created_at) },
+  title: { label: "Designation (A–Z)", cmp: (a: LibraryRow, b: LibraryRow) => a.title.localeCompare(b.title) },
+  brand: { label: "Brand (A–Z)", cmp: (a: LibraryRow, b: LibraryRow) => (a.brand || "~").localeCompare(b.brand || "~") || a.title.localeCompare(b.title) },
+} as const;
+type SortKey = keyof typeof SORTS;
+const PERIODS = { any: { label: "Added: any time", days: 0 }, d7: { label: "Added: last 7 days", days: 7 }, d30: { label: "Added: last 30 days", days: 30 }, d365: { label: "Added: last 12 months", days: 365 } } as const;
+type PeriodKey = keyof typeof PERIODS;
 
 export default function LibraryPage({ email }: { email?: string }) {
   const router = useRouter();
@@ -22,6 +36,10 @@ export default function LibraryPage({ email }: { email?: string }) {
   const [q, setQ] = useState("");
   const [brand, setBrand] = useState("");
   const [project, setProject] = useState("");
+  const [addedBy, setAddedBy] = useState("");
+  const [period, setPeriod] = useState<PeriodKey>("any");
+  const [verifiedOnly, setVerifiedOnly] = useState<"" | "yes" | "no">("");
+  const [sort, setSort] = useState<SortKey>("added_new");
   const [open, setOpen] = useState<{ row: LibraryRow; sheet: Sheet } | null>(null);
   const [opening, setOpening] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,15 +63,23 @@ export default function LibraryPage({ email }: { email?: string }) {
 
   const brands = useMemo(() => Array.from(new Set((rows ?? []).map((r) => r.brand).filter(Boolean))).sort(), [rows]);
   const projects = useMemo(() => Array.from(new Set((rows ?? []).map((r) => r.doc_ref).filter(Boolean))).sort(), [rows]);
+  const people = useMemo(() => Array.from(new Set((rows ?? []).map((r) => r.created_by_name).filter(Boolean))).sort(), [rows]);
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return (rows ?? []).filter((r) => {
-      if (brand && r.brand !== brand) return false;
-      if (project && r.doc_ref !== project) return false;
-      const hay = [r.type, r.title, r.brand, r.code, r.description, r.specs, r.doc_ref, r.created_by_name].join(" ").toLowerCase();
-      return words.every((w) => hay.includes(w));
-    });
-  }, [rows, q, brand, project]);
+    const since = PERIODS[period].days ? Date.now() - PERIODS[period].days * DAY : 0;
+    return (rows ?? [])
+      .filter((r) => {
+        if (brand && r.brand !== brand) return false;
+        if (project && r.doc_ref !== project) return false;
+        if (addedBy && r.created_by_name !== addedBy) return false;
+        if (since && new Date(r.created_at).getTime() < since) return false;
+        if (verifiedOnly && r.verified !== (verifiedOnly === "yes")) return false;
+        const hay = [r.title, r.brand, r.code, r.description, r.specs, r.doc_ref, r.created_by_name].join(" ").toLowerCase();
+        return words.every((w) => hay.includes(w));
+      })
+      .sort(SORTS[sort].cmp);
+  }, [rows, q, brand, project, addedBy, period, verifiedOnly, sort]);
+  const label = (r: Pick<LibraryRow, "title">) => r.title || "this datasheet";
 
   async function show(id: number) {
     setNote(null);
@@ -68,7 +94,7 @@ export default function LibraryPage({ email }: { email?: string }) {
   }
 
   function startFrom(row: LibraryRow) {
-    if (!confirm(`Start a new datasheet based on ${[row.type, row.title].filter(Boolean).join(" - ") || "this one"}?\n\nIt replaces the datasheet you're working on in the generator. Type is cleared and your current project reference is kept.`)) return;
+    if (!confirm(`Start a new datasheet based on ${label(row)}?\n\nIt replaces the datasheet you're working on in the generator. You'll enter its Type; your current project reference is kept.`)) return;
     router.push(`/datasheet?from=${row.id}`);
   }
 
@@ -94,7 +120,7 @@ export default function LibraryPage({ email }: { email?: string }) {
   }
 
   async function remove() {
-    if (!open || !confirm(`Delete ${[open.row.type, open.row.title].filter(Boolean).join(" - ") || "this datasheet"} from the library? This can't be undone.`)) return;
+    if (!open || !confirm(`Delete ${label(open.row)} from the library? This can't be undone.`)) return;
     setBusy(true);
     setNote(null);
     try {
@@ -103,6 +129,24 @@ export default function LibraryPage({ email }: { email?: string }) {
       await reload();
     } catch (e) {
       setNote(e instanceof Error ? e.message : "Couldn't delete it.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleVerified() {
+    if (!open) return;
+    const on = !open.row.verified;
+    if (on && !confirm(`Mark ${label(open.row)} as verified?\n\nOnly do this once every part of it has been reviewed and is valid: pictures, description, supplier, code, specifications, dimensions, finish and notes.`)) return;
+    if (!on && !confirm(`Remove "verified" from ${label(open.row)}?`)) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const v = await setVerified(open.row.id, on, display_name.trim() || email || "");
+      setOpen((o) => (o && o.row.id === open.row.id ? { ...o, row: { ...o.row, ...v } } : o));
+      setRows((rs) => rs?.map((r) => (r.id === open.row.id ? { ...r, ...v } : r)) ?? rs);
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "Couldn't change it.");
     } finally {
       setBusy(false);
     }
@@ -128,7 +172,7 @@ export default function LibraryPage({ email }: { email?: string }) {
             ) : (
             <>
             <div className="lib-filters">
-              <input type="search" placeholder="Search type, designation, brand, code, specs, project…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+              <input type="search" placeholder="Search designation, brand, code, specs, project, person…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
               <select value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Brand">
                 <option value="">All brands</option>
                 {brands.map((b) => <option key={b} value={b}>{b}</option>)}
@@ -136,6 +180,21 @@ export default function LibraryPage({ email }: { email?: string }) {
               <select value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
                 <option value="">All projects</option>
                 {projects.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+              <select value={addedBy} onChange={(e) => setAddedBy(e.target.value)} aria-label="Added by">
+                <option value="">Added by anyone</option>
+                {people.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+              <select value={period} onChange={(e) => setPeriod(e.target.value as PeriodKey)} aria-label="Date added">
+                {Object.entries(PERIODS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+              </select>
+              <select value={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.value as "" | "yes" | "no")} aria-label="Verified">
+                <option value="">Verified or not</option>
+                <option value="yes">Verified only</option>
+                <option value="no">Not verified</option>
+              </select>
+              <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort">
+                {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>Sort: {v.label}</option>)}
               </select>
               <span className="dbs-muted">{shown.length} of {rows.length}</span>
               <button type="button" className="ghost ds-small lib-import" onClick={() => { setOpen(null); setImporting(true); }}>Import a schedule…</button>
@@ -148,13 +207,12 @@ export default function LibraryPage({ email }: { email?: string }) {
             ) : (
               <table className="dbs-table lib-table">
                 <thead>
-                  <tr><th aria-label="Picture" /><th>Type</th><th>Designation</th><th>Brand</th><th>Code</th><th>Project</th><th>Last used</th></tr>
+                  <tr><th aria-label="Picture" /><th>Designation</th><th>Brand</th><th>Code</th><th>Verified</th><th>Project</th><th>Added</th></tr>
                 </thead>
                 <tbody>
                   {shown.map((r) => (
                     <tr key={r.id} className={open?.row.id === r.id ? "on" : undefined} onClick={() => show(r.id)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && show(r.id)}>
                       <td className="lib-thumb">{r.product_path && thumbs[r.product_path] ? <img src={thumbs[r.product_path]} alt="" /> : <span />}</td>
-                      <td>{r.type || <span className="dbs-muted">–</span>}</td>
                       <td>
                         <b>{r.title || "Untitled"}</b>
                         {r.description && <div className="dbs-muted lib-desc">{r.description.split("\n")[0]}</div>}
@@ -162,10 +220,12 @@ export default function LibraryPage({ email }: { email?: string }) {
                       </td>
                       <td>{r.brand}</td>
                       <td>{r.code}</td>
+                      <td>{r.verified ? <span className="lib-verified" title={`Verified${r.verified_by_name ? ` by ${r.verified_by_name}` : ""}${r.verified_at ? `, ${when(r.verified_at)}` : ""}`}>✓ Yes</span> : <span className="dbs-muted">No</span>}</td>
                       <td className="lib-project">{r.doc_ref}</td>
                       <td>
-                        {when(r.last_used_at)}
-                        <div className="dbs-muted">{opening === r.id ? "Opening…" : `${r.uses > 1 ? `used ${r.uses}×, ` : ""}${r.last_used_by_name || r.created_by_name}`}</div>
+                        {when(r.created_at)}
+                        <div className="dbs-muted">{opening === r.id ? "Opening…" : r.created_by_name || "–"}</div>
+                        {r.uses > 1 && <div className="dbs-muted">used {r.uses}×, last {when(r.last_used_at)}</div>}
                       </td>
                     </tr>
                   ))}
@@ -189,11 +249,17 @@ export default function LibraryPage({ email }: { email?: string }) {
             ) : open ? (
               <>
                 <div className="ds-panel">
-                  <h2 className="dbs-h">{[open.row.type, open.row.title].filter(Boolean).join(" - ") || "Untitled"}</h2>
+                  <h2 className="dbs-h">{open.row.title || "Untitled"}</h2>
+                  <p className={`lib-verify ${open.row.verified ? "on" : ""}`}>
+                    {open.row.verified
+                      ? <>✓ Verified{open.row.verified_by_name ? ` by ${open.row.verified_by_name}` : ""}{open.row.verified_at ? `, ${when(open.row.verified_at)}` : ""}</>
+                      : <>Not verified yet</>}
+                    <button type="button" className="ghost ds-small" disabled={busy} onClick={toggleVerified}>{open.row.verified ? "Remove verified" : "Mark as verified"}</button>
+                  </p>
                   <p className="dbs-muted lib-meta">
                     {[open.row.brand, open.row.code].filter(Boolean).join(" · ")}
                     {(open.row.brand || open.row.code) && <br />}
-                    Saved {when(open.row.created_at)}{open.row.created_by_name ? ` by ${open.row.created_by_name}` : ""}
+                    Added {when(open.row.created_at)}{open.row.created_by_name ? ` by ${open.row.created_by_name}` : ""}
                     {open.row.uses > 1 ? ` · used ${open.row.uses} times, last ${when(open.row.last_used_at)}` : ""}
                     {open.row.doc_ref ? <><br />Last project: {open.row.doc_ref}</> : null}
                     {open.row.source ? <><br />{open.row.source}</> : null}

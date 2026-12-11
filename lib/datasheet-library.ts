@@ -23,8 +23,18 @@ export type LibraryRow = {
   last_used_by_name: string;
   uses: number;
   source: string;
+  verified: boolean;          // reviewed: every part of the entry is valid (migration 0006)
+  verified_by_name: string;
+  verified_at: string | null;
 };
-const ROW_FIELDS = "id, type, title, brand, code, description, specs, doc_ref, product_path, drawing_path, created_by, created_by_name, created_at, last_used_at, last_used_by_name, uses, source";
+const ROW_FIELDS = "id, type, title, brand, code, description, specs, doc_ref, product_path, drawing_path, created_by, created_by_name, created_at, last_used_at, last_used_by_name, uses, source, verified, verified_by_name, verified_at";
+
+// The library doesn't show a Type: it belongs to a project, and is entered every time an entry is reused.
+// Only its family is kept as a hint: D1 -> "Dx", LED04 -> "LEDx", LSP -> "LSPx".
+export function typeHint(type: string): string {
+  const family = type.trim().toUpperCase().replace(/[\s\d.\-_/]+$/, "").replace(/\d+/g, "");
+  return family ? `${family}x` : "";
+}
 
 async function sha256(data: ArrayBuffer | string): Promise<string> {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
@@ -156,8 +166,19 @@ export async function loadRecord(id: number, opts: { asNewStart?: { docRef: stri
   };
   const [product, drawing] = await Promise.all([picture(stored.product, row.product_path), picture(stored.drawing, row.drawing_path)]);
   let sheet: Sheet = { ...stored, product, drawing };
-  if (opts.asNewStart) sheet = { ...sheet, type: { value: "" }, docRef: opts.asNewStart.docRef, copyright: opts.asNewStart.copyright };
+  // Type is never carried over: the library shows the family placeholder (Dx), a new start leaves it blank.
+  sheet = opts.asNewStart
+    ? { ...sheet, type: { value: "" }, docRef: opts.asNewStart.docRef, copyright: opts.asNewStart.copyright }
+    : { ...sheet, type: { value: typeHint(row.type) } };
   return { row, sheet };
+}
+
+export async function setVerified(id: number, verified: boolean, by: string): Promise<Pick<LibraryRow, "verified" | "verified_by_name" | "verified_at">> {
+  const { data, error } = await supabase.rpc("dbs_set_verified", { p_id: id, p_verified: verified, p_name: by });
+  if (error) throw new Error(error.message);
+  const row = (Array.isArray(data) ? data[0] : data) as LibraryRow | undefined;
+  if (!row) throw new Error("That datasheet isn't in the library any more.");
+  return { verified: row.verified, verified_by_name: row.verified_by_name, verified_at: row.verified_at };
 }
 
 export async function deleteRecord(id: number): Promise<void> {

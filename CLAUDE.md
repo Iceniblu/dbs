@@ -24,6 +24,7 @@ don't add household features here, and don't reach into other repos or Supabase/
 - Datasheet library (`/library`): each download is saved once per unique printed content (`dbs_datasheets`,
   migration 0004; pictures in the private storage bucket `dbs-datasheets`, named by hash). Logic in `lib/datasheet-library.ts`.
   Completed schedules (PDF as issued, plus the .docx to assist) can be bulk-imported on `/library` (`lib/schedule-import.ts`, read in the browser).
+  The library shows no Type (only its family, "Dx", as a hint on reuse); entries can be marked Verified (migration 0006).
 - Suppliers: brands ↔ suppliers; contacts on both; main contact per brand/supplier (Edit view); each person's
   preferred contact. Datasheets only use supplier contacts. Logic in `lib/dbs-suppliers.ts`.
 - Sign-in: email + password or email link; self sign-up with the weekly join code; access ticked per person on /admin.

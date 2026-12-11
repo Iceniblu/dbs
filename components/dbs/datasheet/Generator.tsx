@@ -14,7 +14,7 @@ import {
 } from "@/lib/datasheet";
 import { clearDraft, loadDraft, loadFooter, pictureFromUrl, runImport, saveDraft, type ImportInput } from "@/lib/datasheet-client";
 import { contactFor, loadDirectory, matchBrand, supplierLines, type Directory } from "@/lib/dbs-suppliers";
-import { loadRecord, saveToLibrary } from "@/lib/datasheet-library";
+import { loadRecord, saveToLibrary, typeHint } from "@/lib/datasheet-library";
 import { useProfile } from "@/lib/profile";
 
 // The DBS datasheet generator: import, check, edit, preview and download as .docx. Page: app/datasheet/page.tsx.
@@ -89,6 +89,7 @@ export default function Generator({ email }: { email?: string }) {
   const [extrasOpen, setExtrasOpen] = useState(false); // "Other specifications" starts collapsed
   const [libNote, setLibNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [keepInLibrary, setKeepInLibrary] = useState(true); // "Save to the library" tick, on by default
+  const [typePrompt, setTypePrompt] = useState(""); // started from the library: Type family hint, e.g. "Dx"
   const [refreshSupplier, setRefreshSupplier] = useState(false); // started from the library: take today's contact
   const { display_name } = useProfile();
 
@@ -109,7 +110,9 @@ export default function Generator({ email }: { email?: string }) {
         ({ row, sheet: started }) => {
           setSheet(started);
           setRefreshSupplier(true);
-          setLibNote({ ok: true, text: `Started from the library: ${[row.type, row.title].filter(Boolean).join(" - ")}${row.code ? ` (${row.code})` : ""}. Give it a Type.` });
+          const hint = typeHint(row.type);
+          setTypePrompt(hint);
+          setLibNote({ ok: true, text: `Started from the library: ${row.title || "datasheet"}${row.code ? ` (${row.code})` : ""}${row.verified ? ", verified" : ""}. Enter its Type for this project${hint ? ` (${hint})` : ""}.` });
         },
         (e) => setLibNote({ ok: false, text: e instanceof Error ? e.message : "Couldn't load that datasheet from the library." })
       );
@@ -180,6 +183,7 @@ export default function Generator({ email }: { email?: string }) {
     try {
       const r = await runImport(input, hints);
       setResult(r);
+      setTypePrompt("");
       const x = r.extracted;
       const m = dir && x.brand ? matchBrand(x.brand, dir.brands) : null;
       setSheet((s) => {
@@ -225,16 +229,27 @@ export default function Generator({ email }: { email?: string }) {
 
   async function download() {
     const missingPics = [sheet.product, sheet.drawing].filter((p) => !p).length;
+    let out = sheet;
+    const noType = !sheet.type.value.trim();
+    if (noType) {
+      const typed = prompt(`This datasheet has no Type yet${typePrompt ? ` (it was ${typePrompt} before)` : ""}. Enter the Type for this project, e.g. ${typePrompt ? typePrompt.replace(/x$/, "1") : "D1"}.\n\nLeave it empty to download without a Type.`, "");
+      if (typed === null) return;
+      if (typed.trim()) {
+        const value = typed.trim().toUpperCase();
+        out = { ...sheet, type: { value } };
+        setSheet((s) => ({ ...s, type: { value } }));
+      }
+    }
     const issues = [toCheck ? `${toCheck} item${toCheck === 1 ? "" : "s"} not checked yet (shown in red in Word)` : "", missingPics ? `${missingPics} picture${missingPics === 1 ? "" : "s"} missing` : ""].filter(Boolean);
     if (issues.length && !confirm(`${issues.join(" and ")}. Download anyway?`)) return;
     setSaving(true);
     setSaveError(null);
     try {
       const { buildDocx } = await import("@/lib/datasheet-docx");
-      const blob = await buildDocx(sheet);
+      const blob = await buildDocx(out);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = fileName(sheet);
+      a.download = fileName(out);
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -246,7 +261,7 @@ export default function Generator({ email }: { email?: string }) {
       }
       setLibNote({ ok: true, text: "Saving to the library…" });
       try {
-        const saved = await saveToLibrary(sheet, display_name.trim() || email || "");
+        const saved = await saveToLibrary(out, display_name.trim() || email || "");
         setLibNote({ ok: true, text: saved.created ? "Saved to the library." : "Already in the library: marked as used again." });
       } catch (e) {
         setLibNote({ ok: false, text: `Downloaded, but not saved to the library: ${e instanceof Error ? e.message : "unknown error"}` });
@@ -264,6 +279,7 @@ export default function Generator({ email }: { email?: string }) {
     setResult(null);
     setPicNote(null);
     setAddingBrand(false);
+    setTypePrompt("");
     setSheet({ ...blankSheet(), docRef: sheet.docRef, copyright: sheet.copyright });
   }
 
@@ -300,7 +316,7 @@ export default function Generator({ email }: { email?: string }) {
       <div className="ds-layout">
         <div className="ds-form">
           <section className="ds-panel ds-type">
-            <CheckField label="Type" field={sheet.type} placeholder="D4" onChange={(v) => setText("type", v.toUpperCase())} onCheck={() => checkText("type")} />
+            <CheckField label="Type" field={sheet.type} placeholder="D4" choose={!!typePrompt} chooseText={typePrompt} note={typePrompt && !sheet.type.value.trim() ? `Enter this project's Type (was ${typePrompt}).` : undefined} onChange={(v) => setText("type", v.toUpperCase())} onCheck={() => checkText("type")} />
             <p className="dbs-muted ds-note">The fitting&rsquo;s schedule type, as on the drawings (e.g. D4, L1, EX2).</p>
           </section>
 
