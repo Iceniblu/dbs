@@ -230,7 +230,9 @@ export function runs(line: string): { text: string; bold: boolean }[] {
 
 export function heading(sheet: Pick<Sheet, "type" | "title">) {
   const t = sheet.title.value.trim().toUpperCase();
-  const c = sheet.type.value.trim().toUpperCase();
+  // A library entry shows its Type family as a placeholder (Dx, LEDx): keep the lower-case x.
+  const raw = sheet.type.value.trim();
+  const c = /[A-Za-z]x$/.test(raw) ? `${raw.slice(0, -1).toUpperCase()}x` : raw.toUpperCase();
   return c && t ? `${c} - ${t}` : c || t;
 }
 

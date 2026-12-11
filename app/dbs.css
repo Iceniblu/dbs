@@ -86,6 +86,7 @@ body.dbs-page main { padding-top: 0; }
 .dbs button:not(.dbs-signout) { background: var(--navy); border: 1px solid var(--navy); color: #fff; border-radius: 4px; }
 .dbs button:not(.dbs-signout):hover { background: var(--navy2); }
 .dbs button.ghost { background: transparent; color: var(--navy); border-color: var(--line); }
+.dbs button.ghost:hover { background: #F3F1EA; border-color: var(--navy); }
 .dbs input, .dbs textarea, .dbs select { border-radius: 4px; border-color: var(--line); background: #fff; color: var(--ink); }
 .dbs input:focus, .dbs textarea:focus, .dbs select:focus { outline: 2px solid var(--teal); outline-offset: 0; border-color: var(--teal-ink); }
 
@@ -331,3 +332,7 @@ details.ds-extras[open] > summary { margin-bottom: 6px; }
 .sched-flags { margin: 4px 0 0; padding-left: 16px; color: #8A5A00; font-size: 0.8rem; }
 .sched-status .ok { color: var(--teal-ink); font-weight: 500; }
 .sched-status .bad { color: #B3261E; }
+.lib-verified { color: var(--teal-ink); font-weight: 600; white-space: nowrap; }
+.lib-verify { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 8px; padding: 6px 10px; border: 1px solid var(--line); background: #FBFAF6; font-size: 0.88rem; }
+.lib-verify.on { border-color: var(--teal-ink); color: var(--teal-ink); font-weight: 500; background: #EEF8F6; }
+.lib-verify button { margin-left: auto; }
