@@ -49,8 +49,19 @@ function withMounting(description: string, m: (typeof MOUNTINGS)[number]): strin
   return lines.join("\n");
 }
 
-// Standard notes that can be added with one click.
-const TRACK_NOTE = "Track supplied with all required mounting accessories to suit arrangement shown on drawings.";
+// Standard notes, added (or taken out again) with one click beside Notes.
+const MOUNTING_NOTE = "Mounting height to be confirmed by architect.";
+const NOTE_BUTTONS = [
+  { label: "Track accessories", text: "Track supplied with all required mounting accessories to suit arrangement shown on drawings." },
+  { label: "Non DALI", text: "Contractor to ensure feature lighting integrated with DALI lighting control system - DALI phase dimming module may be required. Contractor to confirm compatibility between LED and DALI module." },
+  { label: "Joinery", text: "Contractor to coordinate installation with joinery details. See architectural drawings for more information." },
+  { label: "Mounting height", text: MOUNTING_NOTE },
+];
+const hasNote = (notes: string, text: string) => notes.split("\n").some((l) => l.trim() === text);
+const withNote = (notes: string, text: string) => (hasNote(notes, text) ? notes : [notes.trim(), text].filter(Boolean).join("\n"));
+const withoutNote = (notes: string, text: string) => notes.split("\n").filter((l) => l.trim() !== text).join("\n").trim();
+// Suspended or wall mounted fittings need the mounting height confirmed.
+const needsMountingNote = (description: string) => /suspended|pendant|wall mounted/i.test(description.split("\n")[0] ?? "");
 
 function Chips({ options, value, onPick }: { options: string[]; value: string; onPick: (v: string) => void }) {
   const cur = value.trim().toLowerCase();
@@ -77,6 +88,7 @@ export default function Generator({ email }: { email?: string }) {
   const [addingBrand, setAddingBrand] = useState(false);
   const [extrasOpen, setExtrasOpen] = useState(false); // "Other specifications" starts collapsed
   const [libNote, setLibNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [keepInLibrary, setKeepInLibrary] = useState(true); // "Save to the library" tick, on by default
   const { display_name } = useProfile();
 
   // Restore this browser's draft (and the last document reference) once.
@@ -162,7 +174,8 @@ export default function Generator({ email }: { email?: string }) {
       const m = dir && x.brand ? matchBrand(x.brand, dir.brands) : null;
       setSheet((s) => {
         const next = applyExtracted(s, x, m && dir ? { text: supplierLines(m, dir), fromList: true } : { text: x.brand, fromList: false });
-        return withLumens({ ...next, brand: m ? m.name : x.brand, product: null, drawing: null });
+        const notes = needsMountingNote(next.description.value) ? { value: withNote(next.notes.value, MOUNTING_NOTE), unchecked: true } : next.notes;
+        return withLumens({ ...next, notes, brand: m ? m.name : x.brand, product: null, drawing: null });
       });
       if (x.brand && dir && !m) setAddingBrand(true); // prompt to add the brand
       // Pull in the pictures the import picked. Ones it can't find stay empty (and highlighted).
@@ -202,7 +215,7 @@ export default function Generator({ email }: { email?: string }) {
 
   async function download() {
     const missingPics = [sheet.product, sheet.drawing].filter((p) => !p).length;
-    const issues = [toCheck ? `${toCheck} item${toCheck === 1 ? "" : "s"} not checked yet` : "", missingPics ? `${missingPics} picture${missingPics === 1 ? "" : "s"} missing` : ""].filter(Boolean);
+    const issues = [toCheck ? `${toCheck} item${toCheck === 1 ? "" : "s"} not checked yet (shown in red in Word)` : "", missingPics ? `${missingPics} picture${missingPics === 1 ? "" : "s"} missing` : ""].filter(Boolean);
     if (issues.length && !confirm(`${issues.join(" and ")}. Download anyway?`)) return;
     setSaving(true);
     setSaveError(null);
@@ -217,6 +230,10 @@ export default function Generator({ email }: { email?: string }) {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
       // Keep it in the library: once per unique version (same content again just counts as used again).
+      if (!keepInLibrary) {
+        setLibNote({ ok: true, text: "Not saved to the library (unticked)." });
+        return;
+      }
       setLibNote({ ok: true, text: "Saving to the library…" });
       try {
         const saved = await saveToLibrary(sheet, display_name.trim() || email || "");
@@ -260,6 +277,9 @@ export default function Generator({ email }: { email?: string }) {
         {toCheck > 0 && <span className="ds-project-check">{toCheck} to check</span>}
       </div>
       {saveError && <p className="error">{saveError}</p>}
+      <label className="ds-project-keep">
+        <input type="checkbox" checked={keepInLibrary} onChange={(e) => setKeepInLibrary(e.target.checked)} /> Save to the library when downloading
+      </label>
       {libNote && <p className={libNote.ok ? "ds-project-note" : "ds-project-note bad"}>{libNote.text}</p>}
       <Link href="/library" className="ds-project-link">Open the datasheet library →</Link>
     </div>
@@ -270,7 +290,7 @@ export default function Generator({ email }: { email?: string }) {
       <div className="ds-layout">
         <div className="ds-form">
           <section className="ds-panel ds-type">
-            <CheckField label="Type" field={sheet.type} placeholder="D4" onChange={(v) => setText("type", v)} onCheck={() => checkText("type")} />
+            <CheckField label="Type" field={sheet.type} placeholder="D4" onChange={(v) => setText("type", v.toUpperCase())} onCheck={() => checkText("type")} />
             <p className="dbs-muted ds-note">The fitting&rsquo;s schedule type, as on the drawings (e.g. D4, L1, EX2).</p>
           </section>
 
@@ -338,7 +358,12 @@ export default function Generator({ email }: { email?: string }) {
                   type="button"
                   className={sheet.description.value.trim().toLowerCase().startsWith(m.text.toLowerCase() + " ") || sheet.description.value.trim().toLowerCase() === m.text.toLowerCase() ? "ds-chip on" : "ds-chip"}
                   title={`Start with "${m.text}"`}
-                  onClick={() => setText("description", withMounting(sheet.description.value, m))}
+                  onClick={() =>
+                    setSheet((s) => {
+                      const description = withMounting(s.description.value, m);
+                      return { ...s, description: { value: description }, notes: needsMountingNote(description) ? { value: withNote(s.notes.value, MOUNTING_NOTE) } : s.notes };
+                    })
+                  }
                 >
                   {m.key}
                 </button>
@@ -451,21 +476,25 @@ export default function Generator({ email }: { email?: string }) {
             />
             <CheckField
               label="Notes"
-              quick={
-                <button
-                  type="button"
-                  className={sheet.notes.value.includes(TRACK_NOTE) ? "ds-chip on" : "ds-chip"}
-                  title={TRACK_NOTE}
-                  onClick={() => !sheet.notes.value.includes(TRACK_NOTE) && setText("notes", [sheet.notes.value.trim(), TRACK_NOTE].filter(Boolean).join("\n"))}
-                >
-                  Track accessories
-                </button>
-              }
+              quick={NOTE_BUTTONS.map((b) => {
+                const on = hasNote(sheet.notes.value, b.text);
+                return (
+                  <button
+                    key={b.label}
+                    type="button"
+                    className={on ? "ds-chip on" : "ds-chip"}
+                    title={on ? `Remove: ${b.text}` : `Add: ${b.text}`}
+                    onClick={() => setText("notes", on ? withoutNote(sheet.notes.value, b.text) : withNote(sheet.notes.value, b.text))}
+                  >
+                    {b.label}
+                  </button>
+                );
+              })}
               multiline
               field={sheet.notes} onChange={(v) => setText("notes", v)} onCheck={() => checkText("notes")} />
           </section>
 
-          <p className="dbs-muted ds-note">Your draft is kept in this browser until you start a new one. Red is only shown on screen; the Word file prints normally.</p>
+          <p className="dbs-muted ds-note">Your draft is kept in this browser until you start a new one. Anything not yet checked stays red in the Word file too, for review there.</p>
         </div>
 
         <aside className="ds-preview">

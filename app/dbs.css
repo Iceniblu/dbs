@@ -166,7 +166,7 @@ body.dbs-page main { padding-top: 0; }
 /* one table like the .docx: picture row (226.75pt, grey line above = the line under the header), then title and rows */
 .ds-sheet-pics { position: absolute; left: calc(42.52 * var(--u)); right: calc(42.52 * var(--u)); top: calc(64 * var(--u)); height: calc(226.75 * var(--u)); display: grid; grid-template-columns: 1fr 1fr; border-top: 0.5px solid #BFBFBF; box-sizing: border-box; }
 .ds-sheet-pics > div { display: grid; place-items: center; min-width: 0; }
-.ds-sheet-pics img { max-width: calc(210 * var(--u)); max-height: calc(200 * var(--u)); object-fit: contain; }
+.ds-sheet-pics img { max-width: calc(210 * var(--u)); max-height: calc(170.08 * var(--u)); object-fit: contain; } /* 60 mm */
 .ds-sheet-table { position: absolute; left: calc(42.52 * var(--u)); width: calc(510.25 * var(--u)); top: calc(290.75 * var(--u)); border-collapse: collapse; font-size: calc(10 * var(--u)); line-height: 1.25; table-layout: fixed; }
 .ds-sheet-table th { background: #F3EFE4; color: #06A796; font-weight: 400; text-align: left; font-size: calc(14 * var(--u)); padding: calc(5.85 * var(--u)) calc(5.4 * var(--u)); border-top: 0.5px solid #BFBFBF; border-bottom: 0.5px solid #BFBFBF; }
 /* cell padding 2.85pt + 3pt before/after every line (each line is its own paragraph in Word) */
@@ -313,3 +313,4 @@ details.ds-extras[open] > summary { margin-bottom: 6px; }
 .dbs .lib-actions button:not(.ghost) { background: var(--teal-ink); border-color: var(--teal-ink); }
 @media (max-width: 1100px) { .lib-layout { grid-template-columns: minmax(0, 1fr); } .lib-detail { position: static; } }
 .lib-specs { font-size: 0.8rem; color: var(--teal-ink); margin-top: 2px; }
+.ds-project-keep { display: flex; gap: 8px; align-items: center; font-size: 0.85rem; color: rgba(255, 255, 255, 0.85); cursor: pointer; }

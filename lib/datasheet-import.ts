@@ -270,6 +270,8 @@ House style, from an existing DBS datasheet (type D4):
   finish: "White"  (just the colour/finish you can determine, or "" if you can't)
   notes: usually []. When the product is lighting track itself (the track, not a spotlight that mounts on it), notes must include
     exactly "Track supplied with all required mounting accessories to suit arrangement shown on drawings."
+    When the fitting is suspended (rod, wire, pendant) or wall mounted, notes must include exactly
+    "Mounting height to be confirmed by architect."
 Australian spelling (colour).
 
 Products often come in several versions (wattages, colour temperatures, beams, finishes) and pages list every choice, e.g. "Colour Temperature: 2700K | 3000K | 4000K" or a JSON "attributes" list.

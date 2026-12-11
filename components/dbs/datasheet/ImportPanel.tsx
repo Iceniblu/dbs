@@ -83,7 +83,7 @@ export default function ImportPanel({ busy, error, onImport }: { busy: boolean; 
       <p className="dbs-muted ds-note">Use one source or several: they&rsquo;re read together and checked against each other.</p>
       <label className="ds-field">
         <span>Product page or PDF datasheet link</span>
-        <input type="url" placeholder="https://www.mlplight.com/smart-lotis#smart-lotis-115" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <input type="url" placeholder="Paste URL here, or clipboard copy if blocked." value={url} onChange={(e) => setUrl(e.target.value)} />
       </label>
       {page && (
         <div className="ds-copied">

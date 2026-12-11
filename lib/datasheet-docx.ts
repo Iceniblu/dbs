@@ -9,6 +9,7 @@ import { heading, outRows, runs, type OutLine, type Picture, type Sheet } from "
 // header bar and logo, cream title row, grey row rules, footer with document reference, page x of y and
 // the teal hatch). Header/footer art lives in public/dbs/*.png. Measurements are taken from Type_D4.pdf;
 // table spacing, grid and borders match Simon's corrected D2 datasheet (one table: pictures, title, rows).
+// Pictures are at most 60 mm high. Anything not yet checked prints in red so it can be reviewed in Word.
 
 const PT = 20;           // twips per point
 const EMU = 12700;       // EMU per point
@@ -35,18 +36,21 @@ const kind = (p: Picture) => (p.dataUrl.startsWith("data:image/png") ? "png" : "
 
 function fit(p: Picture, maxW: number, maxH: number) {
   const s = Math.min(maxW / p.width, maxH / p.height, 1.6);
-  return { width: Math.round(p.width * s * PX), height: Math.round(p.height * s * PX) };
+  return { width: Math.floor(p.width * s * PX), height: Math.floor(p.height * s * PX) }; // round down: never over the limit
 }
 
 const none = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
 const rule = { style: BorderStyle.SINGLE, size: 4, color: GREY };
+
+const RED = "C62828";           // values not yet checked print in red, for review in Word
+const MAX_PIC_H = (60 / 25.4) * 72; // pictures at most 60 mm high (170.1 pt)
 
 function cellText(lines: OutLine[]) {
   return (lines.length ? lines : [{ text: " ", unchecked: false }]).map(
     (line) =>
       new Paragraph({
         spacing: TEXT_SPACING,
-        children: runs(line.text || " ").map((r) => new TextRun({ text: r.text, bold: r.bold })),
+        children: runs(line.text || " ").map((r) => new TextRun({ text: r.text, bold: r.bold, color: line.unchecked ? RED : undefined })),
       })
   );
 }
@@ -122,7 +126,7 @@ export async function buildDocx(sheet: Sheet): Promise<Blob> {
           spacing: { before: 60, after: 60 }, // no line rule: the picture sets the line height
           children:
             p && data
-              ? [new ImageRun({ type: kind(p), data, transformation: fit(p, 210, 200) })]
+              ? [new ImageRun({ type: kind(p), data, transformation: fit(p, 210, MAX_PIC_H) })]
               : [new ImageRun({ type: "png", data: placeholders[i], transformation: { width: Math.round(150 * PX), height: Math.round(150 * PX) } })],
         }),
       ],
@@ -137,7 +141,7 @@ export async function buildDocx(sheet: Sheet): Promise<Blob> {
         columnSpan: 3,
         width: { size: TABLE_TW, type: WidthType.DXA },
         shading: { type: ShadingType.CLEAR, color: "auto", fill: CREAM },
-        children: [new Paragraph({ spacing: TEXT_SPACING, children: [new TextRun({ text: heading(sheet) || " ", size: 28, color: TEAL })] })],
+        children: [new Paragraph({ spacing: TEXT_SPACING, children: [new TextRun({ text: heading(sheet) || " ", size: 28, color: sheet.title.unchecked || sheet.type.unchecked ? RED : TEAL })] })],
       }),
     ],
   });
