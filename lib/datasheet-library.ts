@@ -22,8 +22,9 @@ export type LibraryRow = {
   last_used_at: string;
   last_used_by_name: string;
   uses: number;
+  source: string;
 };
-const ROW_FIELDS = "id, type, title, brand, code, description, specs, doc_ref, product_path, drawing_path, created_by, created_by_name, created_at, last_used_at, last_used_by_name, uses";
+const ROW_FIELDS = "id, type, title, brand, code, description, specs, doc_ref, product_path, drawing_path, created_by, created_by_name, created_at, last_used_at, last_used_by_name, uses, source";
 
 async function sha256(data: ArrayBuffer | string): Promise<string> {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
@@ -31,6 +32,8 @@ async function sha256(data: ArrayBuffer | string): Promise<string> {
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 const dataUrlBlob = async (dataUrl: string) => (await fetch(dataUrl)).blob();
+
+const pictureHash = async (p: Picture | null) => (p?.dataUrl ? sha256(await (await dataUrlBlob(p.dataUrl)).arrayBuffer()) : "");
 
 // A picture is stored once, named by its own hash.
 async function storePicture(p: Picture | null): Promise<{ path: string; hash: string } | null> {
@@ -63,7 +66,24 @@ function productContent(sheet: Sheet, pictureHashes: [string, string]) {
 
 export type SaveResult = { id: number; created: boolean };
 
-export async function saveToLibrary(sheet: Sheet, savedBy: string): Promise<SaveResult> {
+// The fingerprint a sheet would be saved under (to tell what's already in the library).
+export async function fingerprintOf(sheet: Sheet): Promise<string> {
+  const [p, d] = await Promise.all([pictureHash(sheet.product), pictureHash(sheet.drawing)]);
+  return sha256(productContent(sheet, [p, d]));
+}
+
+// Which of these fingerprints are already in the library (fingerprint -> entry id).
+export async function existingEntries(fingerprints: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (let i = 0; i < fingerprints.length; i += 100) {
+    const { data, error } = await supabase.from("dbs_datasheets").select("id, fingerprint").in("fingerprint", fingerprints.slice(i, i + 100));
+    if (error) throw new Error(error.message);
+    for (const r of (data ?? []) as { id: number; fingerprint: string }[]) out.set(r.fingerprint, r.id);
+  }
+  return out;
+}
+
+export async function saveToLibrary(sheet: Sheet, savedBy: string, source = "Downloaded from the generator"): Promise<SaveResult> {
   const [product, drawing] = await Promise.all([storePicture(sheet.product), storePicture(sheet.drawing)]);
   const fingerprint = await sha256(productContent(sheet, [product?.hash ?? "", drawing?.hash ?? ""]));
   // Pictures travel as storage paths, not data.
@@ -83,6 +103,7 @@ export async function saveToLibrary(sheet: Sheet, savedBy: string): Promise<Save
       product_path: product?.path ?? "",
       drawing_path: drawing?.path ?? "",
       name: savedBy,
+      source,
     },
   });
   if (error) throw new Error(error.message);

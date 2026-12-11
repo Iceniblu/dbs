@@ -89,6 +89,7 @@ export default function Generator({ email }: { email?: string }) {
   const [extrasOpen, setExtrasOpen] = useState(false); // "Other specifications" starts collapsed
   const [libNote, setLibNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [keepInLibrary, setKeepInLibrary] = useState(true); // "Save to the library" tick, on by default
+  const [refreshSupplier, setRefreshSupplier] = useState(false); // started from the library: take today's contact
   const { display_name } = useProfile();
 
   // Restore this browser's draft (and the last document reference) once.
@@ -107,6 +108,7 @@ export default function Generator({ email }: { email?: string }) {
       loadRecord(from, { asNewStart: { docRef: project.docRef, copyright: project.copyright }, inline: true }).then(
         ({ row, sheet: started }) => {
           setSheet(started);
+          setRefreshSupplier(true);
           setLibNote({ ok: true, text: `Started from the library: ${[row.type, row.title].filter(Boolean).join(" - ")}${row.code ? ` (${row.code})` : ""}. Give it a Type.` });
         },
         (e) => setLibNote({ ok: false, text: e instanceof Error ? e.message : "Couldn't load that datasheet from the library." })
@@ -149,6 +151,14 @@ export default function Generator({ email }: { email?: string }) {
       return replace && cur !== brandText ? { ...s, supplier: { value: brandText } } : s;
     });
   }, [brandText, loaded]);
+
+  // Started from a library entry: the Supplier row it was saved with may hold an old contact, so it is
+  // replaced with today's from the supplier database (when the brand is in the list).
+  useEffect(() => {
+    if (!refreshSupplier || !dir) return;
+    setRefreshSupplier(false);
+    if (brandText) setSheet((s) => ({ ...s, supplier: { value: brandText } }));
+  }, [refreshSupplier, dir, brandText]);
 
   const setText = (k: TextKey, value: string) => setSheet((s) => ({ ...s, [k]: { value } }));
   const checkText = (k: TextKey) => setSheet((s) => ({ ...s, [k]: { value: s[k].value } }));
